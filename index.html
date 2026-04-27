@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Dam Pro - Aditya Edition Final</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        :root {
+            --bg: #0f0f0f; 
+            --board-dark: #4d6d2c; 
+            --board-light: #dcdcb4;
+            --p1-color: #ff4d4d; 
+            --p2-color: #1e1e1e; 
+            --accent: #4CAF50;
+            --gold: #f1c40f;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        
+        body { 
+            background: var(--bg); color: white; font-family: 'Segoe UI', sans-serif; 
+            display: flex; flex-direction: column; align-items: center; 
+            margin: 0; overflow: hidden; height: 100vh; 
+        }
+
+        /* --- HEADER & PROFILE --- */
+        #header-ui {
+            position: absolute; top: 15px; width: 92%; display: flex; justify-content: space-between; align-items: center; z-index: 150;
+        }
+        .p-bar {
+            display: none; align-items: center; background: rgba(255,255,255,0.1); backdrop-filter: blur(12px);
+            padding: 6px 15px; border-radius: 50px; border: 1px solid rgba(255,255,255,0.2); 
+        }
+        .p-bar img { width: 35px; height: 35px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent); }
+        .p-name { font-size: 0.8rem; font-weight: 800; color: #fff; text-transform: uppercase; letter-spacing: 1px; margin: 0 10px; }
+
+        .add-friend-btn {
+            background: var(--accent); color: white; width: 45px; height: 45px; border-radius: 50%;
+            display: flex; justify-content: center; align-items: center; font-size: 1.5rem; cursor: pointer;
+            box-shadow: 0 0 15px rgba(76, 175, 80, 0.4); border: 2px solid rgba(255,255,255,0.2);
+        }
+
+        /* --- OVERLAYS --- */
+        #login-panel, #menu, #difficulty-panel, #friend-search, #request-panel, #connecting-ui, #win-overlay { 
+            position: fixed; inset: 0; display: none; flex-direction: column; 
+            justify-content: center; align-items: center; z-index: 1000; background: rgba(0,0,0,0.95);
+        }
+        #win-overlay { z-index: 2000; background: rgba(0,0,0,0.9); }
+
+        .card { background: #1a1a1a; padding: 25px; border-radius: 20px; border: 1px solid #333; text-align: center; width: 320px; }
+        .avatar-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 15px 0; max-height: 120px; overflow-y: auto; }
+        .avatar-item { width: 50px; height: 50px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
+        .avatar-item.active { border-color: var(--accent); }
+        
+        .name-input { width: 100%; padding: 14px; margin-bottom: 15px; background: #222; border: 1px solid #444; border-radius: 10px; color: white; text-align: center; font-weight: bold; }
+        .btn { padding: 15px 20px; margin: 8px; font-size: 0.9rem; font-weight: bold; border: none; border-radius: 12px; cursor: pointer; width: 260px; text-transform: uppercase; }
+        .btn-green { background: var(--accent); color: white; }
+        .btn-blue { background: #3498db; color: white; }
+        .btn-red { background: #e74c3c; color: white; }
+
+        .badge { position: absolute; top: -5px; right: -5px; background: red; color: white; font-size: 10px; padding: 2px 7px; border-radius: 10px; }
+
+        /* --- BOARD --- */
+        #hud { width: 100%; display: flex; justify-content: space-around; align-items: center; padding: 100px 0 20px 0; }
+        #board-container { padding: 8px; background: #2a2a2a; border-radius: 12px; }
+        #board { display: grid; grid-template-columns: repeat(8, 1fr); width: 92vw; max-width: 400px; height: 92vw; max-height: 400px; }
+        .cell { display: flex; justify-content: center; align-items: center; }
+        .dark { background-color: var(--board-dark); } .light { background-color: var(--board-light); }
+        .piece { width: 85%; height: 85%; border-radius: 50%; position: relative; transition: 0.3s; z-index: 2; cursor: pointer; }
+        .p1 { background: var(--p1-color); border: 3px solid #900; box-shadow: 0 4px 0 #600; }
+        .p2 { background: var(--p2-color); border: 3px solid #000; box-shadow: 0 4px 0 #333; }
+        .king::after { content: '👑'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1.2rem; }
+        .selected { transform: scale(1.1); box-shadow: 0 0 20px yellow; border-color: gold; }
+        .hint { width: 35%; height: 35%; background: rgba(255,255,255,0.7); border-radius: 50%; animation: pulse 0.8s infinite; }
+        
+        .request-item { background: #222; padding: 12px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        
+        /* Win Animation */
+        .win-text { font-size: 1.5rem; font-weight: 900; color: var(--gold); text-align: center; margin-bottom: 20px; animation: bounce 1s infinite; }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        @keyframes pulse { 0%, 100% { transform: scale(0.8); } 50% { transform: scale(1.2); } }
+    </style>
+</head>
+<body>
+
+    <div id="header-ui">
+        <div id="profile-bar" class="p-bar" onclick="togglePanel('login-panel', true)">
+            <img src="" id="bar-pfp">
+            <span id="user-name-display" class="p-name">ADITYA</span>
+        </div>
+        <div class="add-friend-btn" onclick="togglePanel('friend-search', true)">👤+</div>
+    </div>
+
+    <div id="friend-search">
+        <div class="card">
+            <h2 style="color:var(--accent)">CARI NAMA / ID</h2>
+            <p style="font-size: 11px; opacity: 0.5;">ID KAMU: <span id="my-id-val" style="color:var(--gold)">...</span></p>
+            <input type="text" id="target-id-input" class="name-input" placeholder="Masukkan ID Teman">
+            <button class="btn btn-green" onclick="sendRequest()">TAMBAHKAN PERTEMANAN</button>
+            <button class="btn btn-red" onclick="togglePanel('friend-search', false)">KEMBALI</button>
+        </div>
+    </div>
+
+    <div id="request-panel">
+        <div class="card">
+            <h2 style="color:var(--gold)">PERMINTAAN TEMAN</h2>
+            <div id="req-list" style="width:100%; max-height: 200px; overflow-y: auto; margin-bottom: 15px;">
+                <p style="opacity:0.4">Tidak ada permintaan...</p>
+            </div>
+            <button class="btn btn-red" onclick="togglePanel('request-panel', false)">TUTUP</button>
+        </div>
+    </div>
+
+    <div id="win-overlay">
+        <div class="card" style="border-color: var(--gold);">
+            <div class="win-text" id="win-message">SELAMAT!</div>
+            <button class="btn btn-green" onclick="location.reload()">MAIN LAGI</button>
+            <button class="btn btn-red" onclick="location.reload()">MENU UTAMA</button>
+        </div>
+    </div>
+
+    <div id="login-panel">
+        <div class="card">
+            <h2>EDIT PROFIL</h2>
+            <div class="avatar-grid" id="avatar-list"></div>
+            <input type="text" id="custom-name" class="name-input" placeholder="Nama Kamu">
+            <button class="btn btn-green" onclick="saveProfile()">SIMPAN</button>
+        </div>
+    </div>
+
+    <div id="menu">
+        <h1 style="color:var(--accent); margin:0;">DAM MASTER</h1>
+        <p style="margin-bottom: 30px; opacity: 0.5;">ULTIMATE ADITYA EDITION</p>
+        
+        <button class="btn" style="background:#333; position:relative;" onclick="togglePanel('request-panel', true)">
+            👥 TEMAN MINTA MABAR <span id="notif-badge" class="badge" style="display:none">0</span>
+        </button>
+        
+        <button class="btn btn-green" onclick="startMode('pvp')">👥 MABAR OFFLINE</button>
+        <button class="btn btn-blue" onclick="togglePanel('difficulty-panel', true)">🤖 LAWAN BOT (AI)</button>
+        <button class="btn btn-red" onclick="logout()">❌ RESET DATA</button>
+    </div>
+
+    <div id="difficulty-panel">
+        <h2 style="color:var(--gold)">PILIH LEVEL</h2>
+        <button class="btn btn-green" onclick="startMode('ai', 'santai')">SANTAI</button>
+        <button class="btn btn-red" onclick="startMode('ai', 'susah')">SUSAH</button>
+        <button class="btn btn-gold" style="background:linear-gradient(gold, orange); color:black;" onclick="startMode('ai', 'dayat')">👑 KING DAYAT 👑</button>
+        <button class="btn" style="background:#222;" onclick="togglePanel('difficulty-panel', false)">BATAL</button>
+    </div>
+
+    <div id="hud">
+        <div style="font-size:1.5rem; color:var(--p1-color); font-weight:bold" id="s1">12</div>
+        <div id="turn-indicator" style="background:#222; padding:8px 20px; border-radius:20px; border:1px solid #333; font-size:0.8rem;">
+            <span id="turn-name">GILIRAN</span>
+        </div>
+        <div style="font-size:1.5rem; color:white; font-weight:bold" id="s2">12</div>
+    </div>
+
+    <div id="board-container"><div id="board"></div></div>
+
+    <script>
+        let peer, conn, myId, myRole = null;
+        let enemyName = "Lawan";
+        let pendingConns = [];
+        let userImg = "https://api.dicebear.com/7.x/avataaars/svg?seed=Aditya";
+
+        // --- SISTEM PEERJS (CARI TEMAN) ---
+        function initPeer() {
+            peer = new Peer();
+            peer.on('open', id => {
+                myId = id;
+                document.getElementById('my-id-val').innerText = id.substring(0,6).toUpperCase();
+            });
+
+            peer.on('connection', c => {
+                c.on('data', data => {
+                    if(data.type === 'ask') addReq(data.name, c);
+                    if(data.type === 'accept') { 
+                        conn = c; myRole = 2; enemyName = data.name; 
+                        startMode('online'); 
+                    }
+                    if(data.type === 'move') { board = data.board; turn = data.nextTurn; checkWin(); render(); }
+                });
+            });
+        }
+
+        function sendRequest() {
+            const tid = document.getElementById('target-id-input').value.toLowerCase();
+            if(!tid) return;
+            const temp = peer.connect(tid);
+            temp.on('open', () => {
+                temp.send({ type: 'ask', name: localStorage.getItem('dam_name') || 'ADITYA' });
+                alert("Permintaan Mabar Terkirim ke " + tid.toUpperCase());
+                togglePanel('friend-search', false);
+            });
+        }
+
+        function addReq(name, c) {
+            const list = document.getElementById('req-list');
+            if(pendingConns.length === 0) list.innerHTML = '';
+            pendingConns.push(c);
+            const div = document.createElement('div');
+            div.className = 'request-item';
+            div.innerHTML = `<span>${name}</span> <button onclick="acceptMabar(${pendingConns.length-1}, '${name}')" style="background:var(--accent); border:none; color:white; padding:5px 10px; border-radius:5px;">TERIMA</button>`;
+            list.appendChild(div);
+            document.getElementById('notif-badge').innerText = pendingConns.length;
+            document.getElementById('notif-badge').style.display = 'block';
+        }
+
+        function acceptMabar(idx, name) {
+            conn = pendingConns[idx];
+            enemyName = name;
+            conn.send({ type: 'accept', name: localStorage.getItem('dam_name') });
+            myRole = 1;
+            startMode('online');
+            togglePanel('request-panel', false);
+        }
+
+        // --- GAME CORE ---
+        let board = [], turn = 1, selected = null, validMoves = [], gameMode = 'pvp', difficulty = 'santai';
+
+        function initData() {
+            board = [];
+            for (let r = 0; r < 8; r++) {
+                board[r] = [];
+                for (let c = 0; c < 8; c++) {
+                    if ((r + c) % 2 !== 0) {
+                        if (r < 3) board[r][c] = 2; else if (r > 4) board[r][c] = 1; else board[r][c] = 0;
+                    } else board[r][c] = -1;
+                }
+            }
+        }
+
+        function render() {
+            const bElem = document.getElementById('board');
+            bElem.innerHTML = '';
+            let p1 = 0, p2 = 0;
+            board.forEach((row, r) => row.forEach((val, c) => {
+                const cell = document.createElement('div');
+                cell.className = `cell ${(r+c)%2===0 ? 'light' : 'dark'}`;
+                if (val > 0) {
+                    Math.floor(val) === 1 ? p1++ : p2++;
+                    const pc = document.createElement('div');
+                    pc.className = `piece p${Math.floor(val)} ${val%1!==0?'king':''}`;
+                    if (selected && selected.r === r && selected.c === c) pc.classList.add('selected');
+                    pc.onclick = () => {
+                        if(gameMode === 'online' && (turn !== myRole || Math.floor(val) !== myRole)) return;
+                        if(Math.floor(val) === turn) { selected = {r,c}; validMoves = getMoves(r,c); render(); }
+                    };
+                    cell.appendChild(pc);
+                } else if (validMoves.find(m => m.r === r && m.c === c)) {
+                    const h = document.createElement('div'); h.className = 'hint';
+                    h.onclick = () => execMove(r, c); cell.appendChild(h);
+                }
+                bElem.appendChild(cell);
+            }));
+            document.getElementById('s1').innerText = p1;
+            document.getElementById('s2').innerText = p2;
+            document.getElementById('turn-name').innerText = turn === 1 ? 'MERAH' : 'HITAM';
+        }
+
+        function getMoves(r, c, onlyJumps = false) {
+            let mvs = []; const p = board[r][c]; const isK = p%1!==0;
+            const dirs = isK ? [[1,1],[1,-1],[-1,1],[-1,-1]] : (Math.floor(p)===1?[[-1,1],[-1,-1]]:[[1,1],[1,-1]]);
+            dirs.forEach(([dr, dc]) => {
+                let nr = r+dr, nc = c+dc;
+                if(nr>=0 && nr<8 && nc>=0 && nc<8) {
+                    if(board[nr][nc] === 0 && !onlyJumps) mvs.push({r:nr, c:nc, jump: false});
+                    else if(board[nr][nc]>0 && Math.floor(board[nr][nc])!==Math.floor(p)) {
+                        let jr = nr+dr, jc = nc+dc;
+                        if(jr>=0 && jr<8 && jc>=0 && jc<8 && board[jr][jc] === 0) mvs.push({r:jr, c:jc, jump:true, victim:{r:nr, c:nc}});
+                    }
+                }
+            });
+            return mvs;
+        }
+
+        function execMove(r, c) {
+            const mv = validMoves.find(m => m.r === r && m.c === c);
+            board[r][c] = board[selected.r][selected.c];
+            board[selected.r][selected.c] = 0;
+            if(mv.jump) board[mv.victim.r][mv.victim.c] = 0;
+            if((Math.floor(board[r][c])===1 && r===0) || (Math.floor(board[r][c])===2 && r===7)) board[r][c] += 0.1;
+            
+            turn = turn === 1 ? 2 : 1;
+            selected = null; validMoves = [];
+            if(gameMode === 'online') conn.send({ type: 'move', board: board, nextTurn: turn });
+            
+            checkWin();
+            render();
+            if(turn === 2 && gameMode === 'ai') setTimeout(runAI, 800);
+        }
+
+        function checkWin() {
+            let p1 = 0, p2 = 0;
+            board.forEach(row => row.forEach(v => { if(Math.floor(v)===1) p1++; if(Math.floor(v)===2) p2++; }));
+            
+            let winMsg = "";
+            let myName = localStorage.getItem('dam_name') || "Aditya";
+
+            if (p2 === 0) { // MERAH MENANG
+                if(gameMode === 'pvp') winMsg = "Selamat kepada pemenang karena bidaknya warna MERAH!";
+                else if(gameMode === 'ai') winMsg = "Selamat " + myName + ", kamu telah menang!";
+                else winMsg = "Selamat kepada " + (myRole === 1 ? myName : enemyName) + "!";
+                showWin(winMsg);
+            } else if (p1 === 0) { // HITAM MENANG
+                if(gameMode === 'pvp') winMsg = "Selamat kepada pemenang karena bidaknya warna HITAM!";
+                else if(gameMode === 'ai') winMsg = "BOT Menang! Coba lawan King Dayat.";
+                else winMsg = "Selamat kepada " + (myRole === 2 ? myName : enemyName) + "!";
+                showWin(winMsg);
+            }
+        }
+
+        function showWin(msg) {
+            document.getElementById('win-message').innerText = msg;
+            togglePanel('win-overlay', true);
+        }
+
+        function runAI() {
+            let all = [];
+            board.forEach((row, r) => row.forEach((v, c) => { if(Math.floor(v) === 2) { const mvs = getMoves(r, c); mvs.forEach(m => all.push({from: {r, c}, to: m})); } }));
+            if (all.length === 0) return;
+            let choice = all[Math.floor(Math.random() * all.length)];
+            const jumps = all.filter(a => a.to.jump);
+            if(difficulty === 'dayat' || jumps.length > 0) choice = jumps.length > 0 ? jumps[0] : all[0];
+            selected = choice.from; validMoves = [choice.to];
+            setTimeout(() => execMove(choice.to.r, choice.to.c), 600);
+        }
+
+        function startMode(m, d) {
+            gameMode = m; difficulty = d || 'santai';
+            togglePanel('menu', false); togglePanel('difficulty-panel', false);
+            initData(); render();
+        }
+
+        function togglePanel(id, show) { document.getElementById(id).style.display = show ? 'flex' : 'none'; }
+        function logout() { localStorage.clear(); location.reload(); }
+
+        function saveProfile(){
+            const n = document.getElementById('custom-name').value || "ADITYA";
+            localStorage.setItem('dam_name', n);
+            localStorage.setItem('dam_img', userImg);
+            location.reload();
+        }
+
+        window.onload = () => {
+            initPeer();
+            const n = localStorage.getItem('dam_name');
+            const img = localStorage.getItem('dam_img') || userImg;
+            if(n) {
+                document.getElementById('user-name-display').innerText = n;
+                document.getElementById('bar-pfp').src = img;
+                document.getElementById('profile-bar').style.display = 'flex';
+                togglePanel('menu', true);
+            } else { togglePanel('login-panel', true); }
+
+            // Avatar list builder
+            const grid = document.getElementById('avatar-list');
+            ['Felix', 'Aneka', 'Milo', 'Oscar'].forEach(s => {
+                const url = `https://api.dicebear.com/7.x/avataaars/svg?seed=${s}`;
+                const i = document.createElement('img'); i.src = url; i.className = 'avatar-item';
+                i.onclick = () => { userImg = url; document.querySelectorAll('.avatar-item').forEach(x => x.classList.remove('active')); i.classList.add('active'); };
+                grid.appendChild(i);
+            });
+        };
+    </script>
+</body>
+</html>
